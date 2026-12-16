@@ -52,11 +52,14 @@ def _virtualenv_sys(venv_path):
     executable = os.path.join(venv_path, env_bin_dir, 'python')
     # Must use "executable" as the first argument rather than as the
     # keyword argument "executable" to get correct value from sys.path
+    env = {}
+    if 'LD_LIBRARY_PATH' in os.environ:
+        env['LD_LIBRARY_PATH'] = os.environ['LD_LIBRARY_PATH']
     p = subprocess.Popen([executable,
         '-c', 'import sys;'
               'print ("%d.%d" % (sys.version_info.major, sys.version_info.minor));'
               'print ("\\n".join(sys.path));'],
-        env={},
+        env=env,
         stdout=subprocess.PIPE)
     stdout, err = p.communicate()
     assert not p.returncode and stdout
