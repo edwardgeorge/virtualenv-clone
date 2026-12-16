@@ -2,22 +2,17 @@ virtualenv cloning script.
 
 [![Build Status](https://travis-ci.org/edwardgeorge/virtualenv-clone.svg?branch=master)](https://travis-ci.org/edwardgeorge/virtualenv-clone)
 
-A script for cloning a non-relocatable virtualenv.
+A script for cloning a virtualenv.
 
-Virtualenv provides a way to make virtualenv's relocatable which could then be
-copied as we wanted. However making a virtualenv relocatable this way breaks
-the no-site-packages isolation of the virtualenv as well as other aspects that
-come with relative paths and `/usr/bin/env` shebangs that may be undesirable.
-
-Also, the .pth and .egg-link rewriting doesn't seem to work as intended. This
-attempts to overcome these issues and provide a way to easily clone an
-existing virtualenv.
+Virtualenvs are tied to their original directory path via hardcoded shebangs,
+activation scripts, and `.pth` or `.egg-link` files. This script provides a way
+to easily clone an existing virtualenv to a new location.
 
 It performs the following:
 
 - copies `sys.argv[1]` dir to `sys.argv[2]`
 - updates the hardcoded `VIRTUAL_ENV` variable in the activate script to the
-  new repo location. (`--relocatable` doesn't touch this)
+  new repo location.
 - updates the shebangs of the various scripts in bin to the new Python if
   they pointed to the old Python. (version numbering is retained.)
 
