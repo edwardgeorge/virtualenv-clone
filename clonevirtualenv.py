@@ -11,6 +11,11 @@ import subprocess
 import sys
 import itertools
 
+try:
+    from shlex import quote as _shell_quote
+except ImportError:
+    from pipes import quote as _shell_quote
+
 __version__ = '0.5.7'
 
 
@@ -192,12 +197,90 @@ def fixup_script_(root, file_, old_dir, new_dir, version,
         return
 
 
+def _replace_prompt_assignment(line, old_name, new_name,
+                               quoted_old_name, quoted_new_name):
+    stripped = line.rstrip('\r\n')
+    eol = line[len(stripped):]
+
+    bat_quoted_suffix = 'VIRTUAL_ENV_PROMPT=%s"' % old_name
+    if stripped.endswith(bat_quoted_suffix):
+        prefix = stripped[:-len(bat_quoted_suffix)]
+        if re.match(r'^\s*set\s+"$', prefix, re.IGNORECASE):
+            return '%sVIRTUAL_ENV_PROMPT=%s"%s' % (prefix, new_name, eol)
+
+    bat_unquoted_suffix = 'VIRTUAL_ENV_PROMPT=%s' % old_name
+    if stripped.endswith(bat_unquoted_suffix):
+        prefix = stripped[:-len(bat_unquoted_suffix)]
+        if re.match(r'^\s*set\s+$', prefix, re.IGNORECASE):
+            return '%sVIRTUAL_ENV_PROMPT=%s%s' % (prefix, new_name, eol)
+
+    match = re.match(
+        r'^(\s*(?:(?:export\s+)?VIRTUAL_ENV_PROMPT=|'
+        r'setenv\s+VIRTUAL_ENV_PROMPT\s+|'
+        r'set(?:\s+-[a-zA-Z]+)*\s+VIRTUAL_ENV_PROMPT\s+))(.+)$',
+        stripped,
+    )
+    if not match:
+        return line
+
+    prefix, value = match.groups()
+    if value == "'%s'" % old_name:
+        replacement = quoted_new_name if "'" in new_name else "'%s'" % new_name
+        return '%s%s%s' % (prefix, replacement, eol)
+    if value == '"%s"' % old_name:
+        replacement = quoted_new_name if '"' in new_name else '"%s"' % new_name
+        return '%s%s%s' % (prefix, replacement, eol)
+    if value == quoted_old_name:
+        return '%s%s%s' % (prefix, quoted_new_name, eol)
+    return line
+
+
+def _replace_activate_prompt(data, old_name, new_name):
+    old_prompt = '(%s) ' % old_name
+    new_prompt = '(%s) ' % new_name
+    quoted_old_prompt = _shell_quote(old_prompt)
+    if quoted_old_prompt != old_prompt:
+        data = data.replace(quoted_old_prompt, _shell_quote(new_prompt))
+    data = data.replace(old_prompt, new_prompt)
+
+    quoted_old_name = _shell_quote(old_name)
+    quoted_new_name = _shell_quote(new_name)
+
+    data = data.replace(
+        '"("%s") ' % quoted_old_name,
+        '"("%s") ' % quoted_new_name,
+    )
+    data = data.replace(
+        '(set_color 4B8BBE) %s (set_color normal)' % quoted_old_name,
+        '(set_color 4B8BBE) %s (set_color normal)' % quoted_new_name,
+    )
+
+    if 'VIRTUAL_ENV_PROMPT' in data:
+        lines = data.splitlines(True)
+        data = ''.join(
+            _replace_prompt_assignment(
+                line, old_name, new_name, quoted_old_name, quoted_new_name
+            ) if 'VIRTUAL_ENV_PROMPT' in line else line
+            for line in lines
+        )
+    return data
+
+
 def fixup_activate(filename, old_dir, new_dir):
     logger.debug('fixing %s' % filename)
     with open(filename, 'rb') as f:
         data = f.read().decode('utf-8')
 
+    quoted_old_dir = _shell_quote(old_dir)
+    if old_dir not in quoted_old_dir:
+        data = data.replace(quoted_old_dir, _shell_quote(new_dir))
     data = data.replace(old_dir, new_dir)
+
+    old_name = os.path.basename(old_dir.rstrip(os.sep + '/'))
+    new_name = os.path.basename(new_dir.rstrip(os.sep + '/'))
+    if old_name and old_name != new_name:
+        data = _replace_activate_prompt(data, old_name, new_name)
+
     with open(filename, 'wb') as f:
         f.write(data.encode('utf-8'))
 
